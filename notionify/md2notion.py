@@ -274,6 +274,71 @@ class Md2NotionUploader:
                            }
                  }]
 
+
+    NOTION_CODE_LANGUAGES = {
+        "abap", "agda", "arduino", "ascii art", "assembly", "bash", "basic",
+        "bnf", "c", "c#", "c++", "clojure", "coffeescript", "coq", "css",
+        "dart", "dhall", "diff", "docker", "ebnf", "elixir", "elm", "erlang",
+        "f#", "flow", "fortran", "gherkin", "glsl", "go", "graphql", "groovy",
+        "haskell", "hcl", "html", "idris", "java", "javascript", "json",
+        "julia", "kotlin", "latex", "less", "lisp", "livescript", "llvm ir",
+        "lua", "makefile", "markdown", "markup", "matlab", "mathematica",
+        "mermaid", "nix", "notion formula", "objective-c", "ocaml", "pascal",
+        "perl", "php", "plain text", "powershell", "prolog", "protobuf",
+        "purescript", "python", "r", "racket", "reason", "ruby", "rust",
+        "sass", "scala", "scheme", "scss", "shell", "smalltalk", "solidity",
+        "sql", "swift", "toml", "typescript", "vb.net", "verilog", "vhdl",
+        "visual basic", "webassembly", "xml", "yaml", "java/c/c++/c#",
+    }
+
+    CODE_LANGUAGE_ALIASES = {
+        "py": "python",
+        "python3": "python",
+        "js": "javascript",
+        "jsx": "javascript",
+        "ts": "typescript",
+        "tsx": "typescript",
+        "sh": "shell",
+        "zsh": "bash",
+        "yml": "yaml",
+        "md": "markdown",
+        "cpp": "c++",
+        "c++": "c++",
+        "csharp": "c#",
+        "cs": "c#",
+        "objc": "objective-c",
+        "dockerfile": "docker",
+        "text": "plain text",
+        "txt": "plain text",
+        "plaintext": "plain text",
+    }
+
+    @classmethod
+    def normalize_code_language(cls, language):
+        if not language or not isinstance(language, str):
+            return "plain text"
+        lang = language.strip().lower()
+        lang = cls.CODE_LANGUAGE_ALIASES.get(lang, lang)
+        if lang in cls.NOTION_CODE_LANGUAGES:
+            return lang
+        return "plain text"
+
+    @classmethod
+    def build_code_block(cls, content, language):
+        if not content:
+            return []
+        chunk_size = 2000
+        rich_text = [
+            {"type": "text", "text": {"content": content[i:i + chunk_size]}}
+            for i in range(0, len(content), chunk_size)
+        ]
+        return [{
+            "code": {
+                "rich_text": rich_text,
+                "language": cls.normalize_code_language(language),
+            }
+        }]
+
     def uploadBlock(self, blockDescriptor, notion, page_id, mdFilePath=None, imagePathFunc=None):
         """
         Uploads a single blockDescriptor for NotionPyRenderer as the child of another block
@@ -308,12 +373,11 @@ class Md2NotionUploader:
             content = blockDescriptor['title']
             content_block = self.blockparser(content, new_name)
         elif new_name == 'code':
-            language = blockDescriptor['language']
-            content = blockDescriptor['title_plaintext']
-            content_block = self.blockparser(content, new_name)
+            language = blockDescriptor.get('language')
+            content = blockDescriptor.get('title_plaintext', '')
+            content_block = self.build_code_block(content, language)
             if not content_block:
                 return
-            content_block[0]['code']['language'] = language.lower()
         else:
             content_block = [{new_name: {}}]
         response = notion.blocks.children.append(block_id=page_id, children=content_block)
